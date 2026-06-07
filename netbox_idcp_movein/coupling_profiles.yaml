@@ -1,0 +1,69 @@
+# IDCP 併櫃型式預設範本 (CouplingProfile)
+# 灌入方式：data migration / loaddata。個別 Resource 仍可覆寫各自 scope。
+# scope 可選：rack | rack_cluster | row
+
+coupling_profiles:
+
+  # 1) 全共用：電/冷/網/管理網段皆整組共用（典型高密度 AI 併櫃的最緊耦合）
+  - name: fully_shared
+    power_scope: rack_cluster
+    cooling_scope: rack_cluster
+    network_scope: rack_cluster
+    mgmt_subnet_scope: rack_cluster
+    description: 電/冷/網/管理網段全部整組共用，故障域 = 整個併櫃。
+
+  # 2) 完全獨立：物理併排但基礎設施各櫃獨立（只共用空間/防震）
+  - name: independent
+    power_scope: rack
+    cooling_scope: rack
+    network_scope: rack
+    mgmt_subnet_scope: rack
+    description: 各櫃獨立 rPDU/CDU/ToR/管理網段，僅物理併排與共構防震。
+
+  # 3) 僅共用冷卻：一台(對) CDU 服務整組，電與網路各櫃獨立
+  - name: shared_cooling_only
+    power_scope: rack
+    cooling_scope: rack_cluster
+    network_scope: rack
+    mgmt_subnet_scope: rack_cluster
+    description: 共用 CDU；供電/網路各櫃獨立；管理網段整組同網段以對齊故障域。
+
+  # 4) AI 液冷雙併：共用 busbar + N+1 CDU + 共用 ToR，整組同管理網段
+  - name: ai_liquid_pair
+    power_scope: rack_cluster
+    cooling_scope: rack_cluster
+    network_scope: rack_cluster
+    mgmt_subnet_scope: rack_cluster
+    description: 高密度液冷雙併；冷卻務必 N+1（見 lint 規則）。
+
+
+# 示範 Resource（搭配 ai_liquid_pair，anchor 指向 RackCluster）
+# 實際匯入時把 anchor_cluster 換成真實 cluster id / pk。
+sample_resources:
+
+  - name: CDU-P1
+    resource_type: cooling
+    capacity: 200.0          # kW
+    unit: kW
+    redundancy_mode: "N+1"   # 共用冷卻避免單點
+    redundancy_units: 2
+    sharing_scope: rack_cluster
+    anchor: cluster:P1
+
+  - name: Busbar-P1
+    resource_type: power
+    capacity: 150.0          # kW（單路；A/B 各一條）
+    unit: kW
+    redundancy_mode: "2N"    # A/B 雙路，任一路扛全載
+    redundancy_units: 2
+    sharing_scope: rack_cluster
+    anchor: cluster:P1
+
+  - name: ToR-P1
+    resource_type: network
+    capacity: 96             # 可用埠數
+    unit: ports
+    redundancy_mode: "N+1"
+    redundancy_units: 2
+    sharing_scope: rack_cluster
+    anchor: cluster:P1
